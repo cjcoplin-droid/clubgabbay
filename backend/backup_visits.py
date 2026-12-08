@@ -31,19 +31,21 @@ BACKUP_REL = os.path.join("site-data", "visits.json")
 
 
 def fetch_visits(api_url):
-    """GET the visit counts; retry once (the free instance may be waking
-    from sleep — first fetch can take ~50s)."""
+    """GET the visit counts; retry with backoff (the free instance may be
+    waking from sleep or restarting — the first fetch can take ~50s and
+    a cold instance may close the connection outright, which a single
+    5s retry does not bridge)."""
     last_err = None
-    for attempt in (1, 2):
+    for attempt in (1, 2, 3):
         try:
             req = urllib.request.Request(
                 api_url, headers={"User-Agent": "ClubGabbay-visits-backup/1.0"})
             with urllib.request.urlopen(req, timeout=90) as resp:
                 return json.load(resp)
-        except Exception as e:  # noqa: BLE001 - retry once, then report
+        except Exception as e:  # noqa: BLE001 - retry, then report
             last_err = e
-            if attempt == 1:
-                time.sleep(5)
+            if attempt < 3:
+                time.sleep(30)
     raise RuntimeError("visits API fetch failed: %s" % last_err)
 
 
